@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>IoT Monitor – Piezo & Water</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    * { font-family: 'Inter', sans-serif; }
+    
+    .glass-card {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: background 0.3s ease-in-out;
+    }
+    
+    .glass-card:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    
+    .led {
+      width: 16px; 
+      height: 16px; 
+      border-radius: 50%;
+      display: inline-block;
+    }
+    
+    .battery-fill {
+      transition: width 0.3s ease-out;
+      background: linear-gradient(90deg, #10b981, #34d399);
+    }
+    
+    .fade-in {
+      animation: fadeIn 0.4s ease-out;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-white min-h-screen">
+
+  <div class="max-w-7xl mx-auto p-4 md:p-6">
+    <!-- Header -->
+    <header class="glass-card rounded-2xl p-6 mb-6 fade-in flex flex-col md:flex-row md:items-center md:justify-between">
+      <div>
+        <h1 class="text-2xl md:text-3xl font-bold bg-gradient-to-r from-green-400 to-blue-500 bg-clip-text text-transparent">
+          IoT Eco-Smart Dashboard
+        </h1>
+        <p class="text-slate-400 text-sm mt-1">Realtime Monitoring & Energy Management</p>
+      </div>
+      <div class="text-right mt-4 md:mt-0">
+        <div id="serverTime" class="text-slate-300 font-semibold">--</div>
+        <div class="text-xs text-slate-400 mt-1">Server Time</div>
+      </div>
+    </header>
+
+    <!-- Stats Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <!-- Piezo Power -->
+      <div class="glass-card rounded-2xl p-6 fade-in">
+        <div class="flex items-center justify-between mb-4">
+          <div class="text-sm text-slate-400 font-medium">Piezo Power</div>
+          <div class="w-10 h-10 bg-green-500/20 rounded-lg flex items-center justify-center">
+            <svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+            </svg>
+          </div>
+        </div>
+        <div id="piezoValue" class="text-3xl font-bold text-green-400 mb-2">0.000000 W</div>
+        <div class="flex items-center gap-2">
+          <div class="led bg-green-500" id="ledPiezo"></div>
+          <span id="piezoStatus" class="text-xs text-slate-300">Standby</span>
+        </div>
+      </div>
+
+      <!-- Vibration -->
+      <div class="glass-card rounded-2xl p-6 fade-in">
+        <div class="flex items-center justify-between mb-4">
+          <div class="text-sm text-slate-400 font-medium">Vibration</div>
+          <div class="w-10 h-10 bg-purple-500/20 rounded-lg flex items-center justify-center">
+            <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
+            </svg>
+          </div>
+        </div>
+        <div id="vibrationText" class="text-3xl font-bold text-purple-400 mb-2">TIDAK</div>
+        <div class="flex items-center gap-2">
+          <div class="led bg-red-500" id="ledVibration"></div>
+          <span class="text-xs text-slate-300">Detection Status</span>
+        </div>
+      </div>
+
+      <!-- Water Sensor -->
+      <div class="glass-card rounded-2xl p-6 fade-in">
+        <div class="flex items-center justify-between mb-4">
+          <div class="text-sm text-slate-400 font-medium">Water Sensor</div>
+          <div class="w-10 h-10 bg-blue-500/20 rounded-lg flex items-center justify-center">
+            <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+            </svg>
+          </div>
+        </div>
+        <div id="waterText" class="text-3xl font-bold text-blue-400 mb-2">KERING</div>
+        <div class="flex items-center gap-2">
+          <div class="led bg-red-500" id="ledWater"></div>
+          <span class="text-xs text-slate-300">Sensor Status</span>
+        </div>
+      </div>
+
+      <!-- Battery -->
+      <div class="glass-card rounded-2xl p-6 fade-in">
+        <div class="flex items-center justify-between mb-4">
+          <div class="text-sm text-slate-400 font-medium">Battery Level</div>
+          <div class="w-10 h-10 bg-yellow-500/20 rounded-lg flex items-center justify-center">
+            <svg class="w-5 h-5 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+            </svg>
+          </div>
+        </div>
+        <div id="batteryPercentage" class="text-3xl font-bold text-yellow-400 mb-2">45%</div>
+        <div class="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
+          <div id="batteryFill" class="battery-fill h-full" style="width: 45%"></div>
+        </div>
+        <div class="text-xs text-slate-400 mt-2" id="batteryStatus">Charging from vibrations...</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+      <!-- Chart -->
+      <div class="lg:col-span-2 glass-card rounded-2xl p-6 fade-in">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-semibold text-slate-200">Piezo Power Timeline</h3>
+          <div class="flex items-center gap-2 text-sm text-slate-400">
+            <div class="w-2 h-2 bg-green-400 rounded-full"></div>
+            <span>Live Data</span>
+          </div>
+        </div>
+        <canvas id="piezoChart" height="200"></canvas>
+      </div>
+
+      <!-- Energy Stats -->
+      <div class="glass-card rounded-2xl p-6 fade-in">
+        <h3 class="text-lg font-semibold text-slate-200 mb-4">Energy Statistics</h3>
+        <div class="space-y-4">
+          <div class="p-4 bg-slate-800/50 rounded-xl">
+            <div class="text-xs text-slate-400 mb-1">Total Generated</div>
+            <div id="totalEnergy" class="text-2xl font-bold text-green-400">0.000 Wh</div>
+          </div>
+          <div class="p-4 bg-slate-800/50 rounded-xl">
+            <div class="text-xs text-slate-400 mb-1">Peak Power</div>
+            <div id="peakPower" class="text-2xl font-bold text-purple-400">0.000 W</div>
+          </div>
+          <div class="p-4 bg-slate-800/50 rounded-xl">
+            <div class="text-xs text-slate-400 mb-1">Avg Power (10s)</div>
+            <div id="avgPower" class="text-2xl font-bold text-blue-400">0.000 W</div>
+          </div>
+          <div class="p-4 bg-slate-800/50 rounded-xl">
+            <div class="text-xs text-slate-400 mb-1">Vibrations Detected</div>
+            <div id="vibrationCount" class="text-2xl font-bold text-yellow-400">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- History Table -->
+    <div class="glass-card rounded-2xl p-6 fade-in">
+      <h3 class="text-lg font-semibold text-slate-200 mb-4">Recent Activity Log</h3>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="text-slate-400 border-b border-slate-700">
+            <tr>
+              <th class="px-4 py-3 text-left">#</th>
+              <th class="px-4 py-3 text-left">Time</th>
+              <th class="px-4 py-3 text-left">Piezo (W)</th>
+              <th class="px-4 py-3 text-left">Vibration</th>
+              <th class="px-4 py-3 text-left">Water</th>
+              <th class="px-4 py-3 text-left">Status</th>
+            </tr>
+          </thead>
+          <tbody id="historyTbody" class="text-slate-300"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const socket = io();
+
+  // Battery simulation
+  let batteryLevel = 45;
+  let isCharging = false;
+  let chargingInterval = null;
+
+  // Energy statistics
+  let totalEnergy = 0;
+  let peakPower = 0;
+  let vibrationCount = 0;
+  let recentPowers = [];
+
+  // Chart setup
+  const ctx = document.getElementById('piezoChart').getContext('2d');
+  const maxPoints = 60;
+  const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+  gradient.addColorStop(0, 'rgba(34,197,94,0.3)');
+  gradient.addColorStop(1, 'rgba(34,197,94,0.05)');
+
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label: 'Piezo Power (W)',
+        data: [],
+        fill: true,
+        tension: 0.4,
+        borderWidth: 3,
+        pointRadius: 0,
+        backgroundColor: gradient,
+        borderColor: 'rgba(34,197,94,1)'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { 
+          grid: { color: 'rgba(255,255,255,0.05)' },
+          ticks: { color: 'rgba(255,255,255,0.5)' }
+        },
+        y: { 
+          beginAtZero: true,
+          grid: { color: 'rgba(255,255,255,0.05)' },
+          ticks: { color: 'rgba(255,255,255,0.5)' }
+        }
+      }
+    }
+  });
+
+  function startCharging() {
+    if (!isCharging && batteryLevel < 100) {
+      isCharging = true;
+      document.getElementById('batteryStatus').innerText = '⚡ Charging from vibrations...';
+      
+      chargingInterval = setInterval(() => {
+        if (batteryLevel < 100) {
+          batteryLevel += 0.5;
+          updateBattery();
+        } else {
+          stopCharging();
+        }
+      }, 500);
+    }
+  }
+
+  function stopCharging() {
+    isCharging = false;
+    if (chargingInterval) {
+      clearInterval(chargingInterval);
+      chargingInterval = null;
+    }
+    document.getElementById('batteryStatus').innerText = batteryLevel >= 100 ? '✓ Fully Charged' : 'Standby';
+  }
+
+  function updateBattery() {
+    const percentage = Math.min(100, Math.max(0, batteryLevel));
+    document.getElementById('batteryPercentage').innerText = percentage.toFixed(0) + '%';
+    document.getElementById('batteryFill').style.width = percentage + '%';
+    
+    const fill = document.getElementById('batteryFill');
+    if (percentage > 70) {
+      fill.style.background = 'linear-gradient(90deg, #10b981, #34d399)';
+    } else if (percentage > 30) {
+      fill.style.background = 'linear-gradient(90deg, #f59e0b, #fbbf24)';
+    } else {
+      fill.style.background = 'linear-gradient(90deg, #ef4444, #f87171)';
+    }
+  }
+
+  function updateStats(power) {
+    totalEnergy += power * (2 / 3600); 
+    document.getElementById('totalEnergy').innerText = totalEnergy.toFixed(3) + ' Wh';
+
+    if (power > peakPower) {
+      peakPower = power;
+      document.getElementById('peakPower').innerText = peakPower.toFixed(6) + ' W';
+    }
+
+    recentPowers.push(power);
+    if (recentPowers.length > 5) recentPowers.shift();
+    const avgPower = recentPowers.reduce((a, b) => a + b, 0) / recentPowers.length;
+    document.getElementById('avgPower').innerText = avgPower.toFixed(6) + ' W';
+  }
+
+  function pushData(entry) {
+    const ts = new Date(entry.time);
+    const label = ts.toLocaleTimeString();
+    
+    chart.data.labels.push(label);
+    chart.data.datasets[0].data.push(entry.piezo);
+    if (chart.data.labels.length > maxPoints) {
+      chart.data.labels.shift();
+      chart.data.datasets[0].data.shift();
+    }
+    chart.update('none');
+
+    document.getElementById('piezoValue').innerText = entry.piezo.toFixed(6) + ' W';
+    
+    const ledPiezo = document.getElementById('ledPiezo');
+    const piezoStatus = document.getElementById('piezoStatus');
+    if (entry.piezo > 0.0001) {
+      ledPiezo.style.backgroundColor = '#22c55e';
+      piezoStatus.innerText = 'Generating Power';
+    } else {
+      ledPiezo.style.backgroundColor = '#64748b';
+      piezoStatus.innerText = 'Standby';
+    }
+
+    const vibrationText = document.getElementById('vibrationText');
+    const ledVibration = document.getElementById('ledVibration');
+    vibrationText.innerText = entry.vibration ? 'TERDETEKSI' : 'TIDAK';
+    ledVibration.style.backgroundColor = entry.vibration ? '#a855f7' : '#ef4444';
+    
+    if (entry.vibration) {
+      vibrationCount++;
+      document.getElementById('vibrationCount').innerText = vibrationCount;
+      startCharging();
+    } else {
+      stopCharging();
+    }
+
+    const waterText = document.getElementById('waterText');
+    const ledWater = document.getElementById('ledWater');
+    waterText.innerText = entry.water === 1 ? 'TERDETEKSI AIR' : 'KERING';
+    ledWater.style.backgroundColor = entry.water === 1 ? '#06b6d4' : '#64748b';
+
+    updateStats(entry.piezo);
+
+    const tr = document.createElement('tr');
+    tr.className = 'border-t border-slate-700/50 hover:bg-slate-800/30 transition-colors';
+    const statusBadge = entry.vibration ? 
+      '<span class="px-2 py-1 bg-green-500/20 text-green-400 rounded text-xs">Active</span>' :
+      '<span class="px-2 py-1 bg-slate-500/20 text-slate-400 rounded text-xs">Idle</span>';
+    
+    tr.innerHTML = `
+      <td class="px-4 py-3">${historyTbody.children.length + 1}</td>
+      <td class="px-4 py-3">${label}</td>
+      <td class="px-4 py-3 font-mono text-green-400">${entry.piezo.toFixed(6)}</td>
+      <td class="px-4 py-3">${entry.vibration ? '✓ Ya' : '✗ Tidak'}</td>
+      <td class="px-4 py-3">${entry.water === 1 ? '💧 Ya' : '✗ Tidak'}</td>
+      <td class="px-4 py-3">${statusBadge}</td>
+    `;
+    
+    const historyTbody = document.getElementById('historyTbody');
+    historyTbody.insertBefore(tr, historyTbody.firstChild);
+    if (historyTbody.children.length > 50) historyTbody.removeChild(historyTbody.lastChild);
+  }
+
+  socket.on('init', (payload) => {
+    if (payload && payload.history) {
+      payload.history.forEach(e => pushData(e));
+    }
+    if (payload && payload.latest) {
+      pushData(payload.latest);
+    }
+  });
+
+  socket.on('update', (entry) => {
+    pushData(entry);
+  });
+
+  setInterval(() => {
+    document.getElementById('serverTime').innerText = new Date().toLocaleString('id-ID');
+  }, 1000);
+
+  setInterval(() => {
+    if (!isCharging && batteryLevel > 0) {
+      batteryLevel -= 0.1;
+      updateBattery();
+    }
+  }, 5000);
+</script>
+</body>
+</html>
